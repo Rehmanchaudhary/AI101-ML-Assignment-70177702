@@ -1,0 +1,133 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=14mm,bottom=15mm,left=13.5mm,right=13.5mm,columnsep=5.5mm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{array}
+
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt plus 1pt minus 1pt}{2.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{2pt plus 1pt}
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\footnotesize\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[3pt]
+    {\Large\bfseries Task C3: Image Captioning with CNN Encoders and LSTM Decoders}\\[4pt]
+    {\small Abdul Rehman \quad|\quad Roll No.\ 70177702 \quad|\quad Section A}\\[2pt]
+    {\footnotesize Repository: \url{https://github.com/RehmanChaudhary/AI101-ML-Assignment-70177702} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{-4pt}\hrule\vspace{7pt}
+}]
+
+\section{Introduction}
+Image captioning bridges visual perception and natural language generation by conditioning an autoregressive word decoder on spatial/semantic features extracted by a convolutional backbone. Using Flickr8k split strictly at the image level ($6{,}000/1{,}000/1{,}091$), we trained and compared a frozen \textbf{ResNet-50 Merge LSTM} against an \textbf{EfficientNet-B0 Inject+Merge LSTM} under greedy decoding and beam search ($k=3, 5$). ResNet-50 Merge with beam search ($k=3$) achieved the highest corpus BLEU-4 ($20.93$, BLEU-1 $=60.44$), while beam search reduced vocabulary diversity ($461 \to 410$ distinct words).
+
+\section{Problem Statement}
+Given an RGB image $I$, extract a fixed visual feature representation $\mathbf{v} = \text{CNN}(I) \in \mathbb{R}^D$ and learn a conditional sequence decoder $f : \mathbf{v} \mapsto \mathbf{y} = (w_1,\dots,w_T)$ maximising caption likelihood. Evaluation uses multi-reference corpus \textbf{BLEU-1 to BLEU-4} against all five ground-truth captions across the $1{,}091$ test images, plus distinct generated word counts to measure genericness.
+
+\section{Dataset Used}
+We use the Flickr8k dataset from Kaggle (\texttt{adityajn105/flickr8k}) [1] containing $8{,}091$ photographs with $5$ human captions each ($40{,}455$ captions). Text preprocessing lowercases all words, strips punctuation, and wraps sequences with \texttt{<start>} and \texttt{<end>} tokens. Critically, we split strictly \textbf{by image} (\texttt{SEED=42}) into $6{,}000$ train ($30{,}000$ captions), $1{,}000$ validation ($5{,}000$), and $1{,}091$ test ($5{,}455$) so no image spans splits.
+
+\section{Dataset Statistics}
+Table~\ref{tab:c3_stats} summarises splits and vocabulary pruning, and Figure~\ref{fig:c3_eda} plots training caption lengths (mean $10.83$, median $10$, $95$th pct $18$) and the top $15$ tokens (dominated by ``a'', ``in'', ``the'', ``on'', ``dog'', ``man''). Filtering training words with $\text{freq} \ge 5$ compresses the vocabulary from $7{,}399$ words to $2{,}551$ tokens (including $4$ special tokens).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task C3.}
+\label{tab:c3_stats}
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Images / captions (total) & 8,091 / 40,455 \\
+Split by image (train / val / test) & 6,000 / 1,000 / 1,091 \\
+Captions (train / val / test) & 30,000 / 5,000 / 5,455 \\
+Caption len (mean / med / p95 / max) & 10.83 / 10 / 18 / 36 \\
+Train vocab (raw $\to \text{min\_freq}=5$) & $7{,}399 \to 2{,}551$ tokens \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c3_eda.png}
+\caption{Training caption length distribution (left) and top-15 most frequent words in Flickr8k (right).}
+\label{fig:c3_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We cache pooled features from two frozen ImageNet backbones: \textbf{ResNet-50} ($2{,}048$-d) and \textbf{EfficientNet-B0} ($1{,}280$-d). \textbf{Model~1 (Merge)} projects the image to $256$-d, encodes the caption prefix via an embedding + $256$-d LSTM, and merges both into a $256$-d MLP softmax head [2]. \textbf{Model~2 (Inject+Merge)} switches backbone to EfficientNet-B0 and additionally initialises LSTM hidden/cell states $(h_0, c_0)$ from image projections.
+
+\subsection{Data Split Approach}
+All vocabulary counts, $\text{min\_freq}=5$ thresholding, and weight updates use only the $6{,}000$ training images. Validation ($1{,}000$ images) controls early stopping, and the $1{,}091$ test images are evaluated once against all $5$ references.
+
+\subsection{Parameter Settings}
+Trained on an AMD Ryzen~5 7430U CPU ($6$ threads): both models use $\text{emb\_dim}=256$, $\text{hid\_dim}=256$, $\text{dropout}=0.35$, $\text{max\_len}=32$, AdamW ($\text{lr}=10^{-3}$, weight decay $10^{-4}$), $\text{batch\_size}=128$, and early stopping ($\text{patience}=3$). Model~1 stopped at Epoch~14 (best val loss $2.7002$ at Epoch~11, $874.4\text{s}$); Model~2 stopped at Epoch~13 (best val loss $2.7361$ at Epoch~10, $847.3\text{s}$).
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:c3_results} compares Corpus BLEU-1--4, distinct word count, and mean caption length across greedy and beam decoding ($k=3, 5$). Figure~\ref{fig:c3_results} shows loss curves and BLEU bars; Figure~\ref{fig:c3_examples} displays $6$ test predictions ($3$ good, $3$ poor).
+
+\begin{table}[h!]
+\centering
+\caption{Test-set Corpus BLEU-1..4 and diversity ($N=1{,}091$ images).}
+\label{tab:c3_results}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Model \& Decoding} & \textbf{B-1} & \textbf{B-2} & \textbf{B-3} & \textbf{B-4} & \textbf{Dist.} & \textbf{Len} \\
+\midrule
+M1 ResNet50 (Greedy) & 57.84 & 40.28 & 27.16 & 18.11 & \textbf{461} & 10.8 \\
+M1 ResNet50 (Beam $k{=}3$) & 60.44 & 42.84 & 30.13 & \textbf{20.93} & 426 & 10.1 \\
+M1 ResNet50 (Beam $k{=}5$) & \textbf{60.74} & \textbf{43.14} & \textbf{30.19} & 20.91 & 410 & 9.8 \\
+M2 EffNetB0 (Greedy) & 54.01 & 37.55 & 25.53 & 17.34 & 405 & 11.3 \\
+M2 EffNetB0 (Beam $k{=}3$) & 58.56 & 41.21 & 28.37 & 19.23 & 374 & 10.2 \\
+M2 EffNetB0 (Beam $k{=}5$) & 59.23 & 41.85 & 29.01 & 19.75 & 382 & 9.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c3_results.png}
+\caption{Training/validation loss curves (left) and test Corpus BLEU-1 to BLEU-4 comparison (right).}
+\label{fig:c3_results}
+\end{figure}
+
+\begin{figure*}[t!]
+\centering
+\includegraphics[width=0.96\linewidth]{../../figures/c3_examples.png}
+\caption{Six qualitative test examples from Model~1 / Model~2 Beam ($k=3$): three high-BLEU successes (top row) and three representative error cases (bottom row).}
+\label{fig:c3_examples}
+\end{figure*}
+
+\subsection{Analysis}
+\textbf{Beam Search vs.\ Genericness:} Beam search consistently improves BLEU across both models: for ResNet-50 Merge, $k=3$ lifts BLEU-4 by $+2.82$ points ($18.11 \to 20.93$) and $k=5$ lifts BLEU-1 to $60.74$. However, higher BLEU comes directly at the cost of lexical diversity and length: distinct words drop from $461$ (Greedy) to $426$ ($k=3$) and $410$ ($k=5$)---only $16.1\%$ of the $2{,}551$-token vocabulary---while average caption length shrinks from $10.83$ to $9.80$ words. ResNet-50 Merge ($20.93$ BLEU-4) outperforms EfficientNet-B0 Inject ($19.75$) partly because $2{,}048$-d global features retain richer scene context without saturating LSTM gates.
+
+\textbf{Why Safe, Repetitive Captions Occur:} Maximum-likelihood training under cross-entropy rewards high-frequency priors (``a'', ``dog'', ``black'', ``running''), so beam search locks onto common Flickr8k templates like ``\textit{a black dog running through the snow}'' (Good~\#2, exact match) or ``\textit{a black dog swimming in the water}'' (Good~\#3). Using $<20\%$ of the vocabulary lets the decoder maximise expected $n$-gram precision while avoiding rare-word risk.
+
+\textbf{Common Error Modes:} Figure~\ref{fig:c3_examples} (bottom row) illustrates four systematic error types caused by global average pooling (which discards spatial layout): (1) \textbf{Gender bias \& rare actions} (Poor~\#1): women roller-derby athletes are mislabelled ``\textit{a group of men in red and black uniforms... standing in front of a crowd}'', reflecting sports-gender bias and lack of ``rollerskating'' in top priors; (2) \textbf{Counting errors} (Poor~\#2): a single boy beside one ball becomes ``\textit{two children playing soccer}''; (3) \textbf{Generic action/colour omission} (Poor~\#3): ``\textit{a black dog bites a white dog}'' collapses to the safe fallback ``\textit{two dogs play together}''.
+
+\section{Conclusion}
+A frozen ResNet-50 Merge LSTM with beam search ($k=3$) achieved $20.93$ BLEU-4 ($60.44$ BLEU-1) on Flickr8k, outperforming EfficientNet-B0 Inject ($19.75$) and greedy decoding ($18.11$). Global pooled features and cross-entropy beam decoding limit spatial counting and lexical diversity ($410$--$461$ unique words). Next, I would incorporate spatial $7{\times}7$ grid attention (Show, Attend and Tell) with nucleus/diverse decoding or fine-tune a vision--language Transformer (BLIP).
+
+\section*{AI Use Disclosure}
+I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for generating boilerplate PyTorch/torchvision scaffolding, plotting utilities, and formatting the LaTeX report draft. The following parts were generated or substantially assisted by AI: Python cells in \texttt{C3\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_C3\_Report.tex}. I verified this content by executing \texttt{C3\_notebook.ipynb} end-to-end in the Python 3.11 \texttt{ai-lab} environment, inspecting every BLEU score, distinct-word count, and qualitative image-caption grid. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{flickr8k} M.\ Hodosh, P.\ Young, and J.\ Hockenmaier, ``Framing image description as a ranking task: Data, models and evaluation metrics,'' \textit{JAIR}, vol.\ 47, pp.\ 853--899, 2013. \url{https://www.kaggle.com/datasets/adityajn105/flickr8k}
+\bibitem{tanti} M.\ Tanti, A.\ Gatt, and K.\ P.\ Camilleri, ``Where to put the image in an image caption generator,'' \textit{Natural Language Engineering}, vol.\ 24, no.\ 3, pp.\ 467--489, 2018.
+\end{thebibliography}
+
+\end{document}
