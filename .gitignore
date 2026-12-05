@@ -1,0 +1,33 @@
+# Datasets and cached artifacts (never commit datasets or large model files > 50 MB)
+*/data/*
+!*/data/README.md
+*.npz
+*.pt
+*.pth
+*.h5
+*.ckpt
+*.safetensors
+*.bin
+*.model
+*.vocab
+
+# Environments and caches
+venv/
+.venv/
+env/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db
+
+# LaTeX build intermediates
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.bbl
+*.blg
