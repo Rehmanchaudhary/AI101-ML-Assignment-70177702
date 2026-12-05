@@ -1,0 +1,159 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=14mm,bottom=15mm,left=13.5mm,right=13.5mm,columnsep=5.5mm]{geometry}
+\usepackage{fontspec}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{array}
+
+\TeXXeTstate=1
+\newfontfamily\urdufont[Script=Arabic,Scale=0.92]{Noto Naskh Arabic}
+\newcommand{\ur}[1]{{\urdufont\beginR #1\endR}}
+
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt plus 1pt minus 1pt}{2.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{2pt plus 1pt}
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{1.05}
+
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\footnotesize\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[3pt]
+    {\Large\bfseries Task C1: English-to-Urdu Neural Machine Translation}\\[4pt]
+    {\small Abdul Rehman \quad|\quad Roll No.\ 70177702 \quad|\quad Section A}\\[2pt]
+    {\footnotesize Repository: \url{https://github.com/RehmanChaudhary/AI101-ML-Assignment-70177702} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{-4pt}\hrule\vspace{7pt}
+}]
+
+\section{Introduction}
+English-to-Urdu machine translation must bridge divergent word orders (English SVO vs.\ Urdu SOV), rich inflectional morphology, and right-to-left Perso-Arabic script using noisy web-crawled bitexts. We cleaned OPUS-100 \texttt{en--ur}, trained an $8\text{k}$-BPE Bidirectional GRU with Bahdanau attention on $50{,}000$ pairs, and benchmarked greedy vs.\ beam decoding ($k=4$) against pretrained \texttt{Helsinki-NLP/opus-mt-en-ur} (MarianMT) on all $2{,}000$ official test sentences. Beam search lifted our scratch BiGRU from $2.37$ to $2.50$ sacreBLEU ($15.61$ chrF), whereas MarianMT reached $26.56$ sacreBLEU ($43.94$ chrF).
+
+\section{Problem Statement}
+Given an English source token sequence $\mathbf{x} = (x_1,\dots,x_S)$, learn a conditional sequence-to-sequence model $f : \mathbf{x} \mapsto \mathbf{y} = (y_1,\dots,y_T)$ generating its Urdu translation. Evaluation is conducted on all $2{,}000$ official test pairs using corpus \textbf{sacreBLEU} and character-level \textbf{chrF} (robust to Urdu morphology), subject to web-corpus alignment noise and OOV vocabulary constraints.
+
+\section{Dataset Used}
+We use the OPUS-100 English--Urdu corpus (\texttt{Helsinki-NLP/opus-100}, \texttt{en-ur}) [1] ($753{,}913$ train / $2{,}000$ val / $2{,}000$ test). Because OPUS-100 blends subtitles, software strings, and religious texts, we applied sequential filtering on train: $753{,}913$ raw $\to$ $753{,}913$ non-empty $\to$ $724{,}408$ de-duplicated $\to$ $722{,}898$ containing Urdu script (\texttt{U+0600--U+06FF}) $\to$ $434{,}249$ ($\le 30$ tokens) $\to$ $431{,}215$ (length ratio $\le 3.0$), from which $50{,}000$ pairs were sampled (\texttt{SEED=42}). Validation filtered length $\le 35$ ($1{,}714$ pairs); all $2{,}000$ test pairs were kept untouched.
+
+\section{Dataset Statistics}
+Table~\ref{tab:c1_stats} summarises lengths, word vocabularies, and OOV rates; Figure~\ref{fig:c1_eda} plots sentence lengths and the cleaning funnel. Word-level test OOV is $6.03\%$ (EN) and $4.72\%$ (UR), motivating \textbf{SentencePiece BPE} ($8{,}000$ subwords per language, trained on the $50\text{k}$ split only), which eliminates \texttt{<unk>} tokens and captures Urdu suffixes.
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task C1.}
+\label{tab:c1_stats}
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Train / val / test pairs & 50,000 / 1,714 / 2,000 \\
+Train mean / med len (EN) & 13.89 / 13.0 words \\
+Train mean / med len (UR) & 16.08 / 15.0 words \\
+Test mean / med (EN ; UR) & 17.95/12.0 ; 21.61/15.0 \\
+Word vocab \& OOV (EN/UR) & 31,919 (6.0\%) / 19,785 (4.7\%) \\
+Tokeniser & SentencePiece BPE (8k / 8k) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c1_eda.png}
+\caption{Sentence length distributions ($N=50{,}000$, left) and OPUS-100 \texttt{en-ur} cleaning funnel (right).}
+\label{fig:c1_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+Model~1 is a PyTorch encoder--decoder ($6{,}629{,}824$ params): a $1$-layer bidirectional GRU encoder ($\text{emb}=128$, $\text{hid}=128$) feeding a $1$-layer GRU decoder ($\text{hid}=128$) with Bahdanau additive attention and $\text{dropout}=0.2$. We compare greedy decoding against beam search ($k=4$, length penalty $\alpha=0.7$) and benchmark against pretrained \textbf{MarianMT} (\texttt{Helsinki-NLP/opus-mt-en-ur}, beam $=4$) [2].
+
+\subsection{Data Split Approach}
+SentencePiece BPE models are fitted strictly on the $50{,}000$ cleaned training subset. Validation ($1{,}714$ pairs) governs early stopping, and the official $2{,}000$-pair test split is evaluated once.
+
+\subsection{Parameter Settings}
+Trained on an AMD Ryzen~5 7430U CPU ($6$ threads): Model~1 used bucketed batches ($\text{bs}=128$, $\text{max\_len}=34$), AdamW ($\text{lr}=2\times10^{-3}$, weight decay $10^{-4}$), gradient clipping $1.0$, teacher forcing $0.5$, and early stopping ($\text{patience}=2$). Best val loss ($5.7440$) occurred at Epoch~2; training stopped at Epoch~4 ($2{,}162.3\text{s}$ total).
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:c1_results} reports test sacreBLEU, chrF, and BLEU by source-length bucket. Figure~\ref{fig:c1_results} shows loss curves and length-bucket BLEU; Figure~\ref{fig:c1_attn} visualises Bahdanau attention on two test sentences. Table~\ref{tab:c1_examples} shows $10$ test translations.
+
+\begin{table}[h!]
+\centering
+\caption{Test-set sacreBLEU, chrF, and length-bucket BLEU ($N=2{,}000$).}
+\label{tab:c1_results}
+\scriptsize
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+\textbf{Model} & \textbf{BLEU} & \textbf{chrF} & \textbf{1--5} & \textbf{6--10} & \textbf{11--20} & \textbf{21+} \\
+\midrule
+M1: BiGRU (Greedy) & 2.37 & 15.10 & 1.74 & 2.17 & 3.88 & 1.95 \\
+M1: BiGRU (Beam $k{=}4$) & 2.50 & 15.61 & 2.40 & 2.88 & 3.92 & 1.99 \\
+M2: MarianMT & \textbf{26.56} & \textbf{43.94} & \textbf{27.93} & \textbf{25.00} & \textbf{24.81} & \textbf{25.91} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c1_results.png}
+\caption{Model~1 loss curves (left) and test sacreBLEU across source-length buckets (right).}
+\label{fig:c1_results}
+\end{figure}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c1_attention.png}
+\caption{Bahdanau attention heat-maps for two test sentences.}
+\label{fig:c1_attn}
+\end{figure}
+
+\begin{table*}[t!]
+\centering
+\caption{Ten test-set translations comparing Reference, Model~1 (BiGRU Beam $k=4$), and Model~2 (MarianMT).}
+\label{tab:c1_examples}
+\scriptsize
+\begin{tabular}{@{}cp{3.6cm}p{4.1cm}p{3.9cm}p{4.3cm}@{}}
+\toprule
+\textbf{\#} & \textbf{English Source} & \textbf{Reference} & \textbf{Model 1 (BiGRU Beam)} & \textbf{Model 2 (MarianMT)} \\
+\midrule
+1 & My 50 hours of community service meant cleaning a city I didn't care about. & \ur{کے بارے میں میں پرواہ نہیں ایک شہر کی صفائی کا مطلب...} & \texttt{<unk>}\ur{ A میں میں میں میں ہوں.} & \ur{کمیونٹی سروس کے 50 گھنٹے کا مطلب تھا کہ میں نے اس شہر کی صفائی نہیں کی تھی.} \\
+2 & UM, HE'S MY MOM'S BOYFRIEND. & \ur{UM، وہ میری ماں اور پریمی کے.} & \texttt{<unk>}\ur{ A }\texttt{<unk>}\ur{ A }\texttt{<unk>}\ur{ in.} & \ur{Sangmin، وہ میری ماں کے دوست ہے.} \\
+3 & Those [believers] who responded to Allah and the Messenger... & \ur{جن لوگوں نے زخم کھانے کے بعد بھی اللہ اور رسول کی پکار پر لبیک کہا...} & \ur{اور جو اللہ کے رسول اور رسول کی اور ان کے...} & \ur{جن لوگوں نے زخم کھا چکنے کے بعد بھی اللہ اور رسول کے حکم پر لبیک کہا...} \\
+4 & Family lives in Kuwait. We've been listening in on their calls. & \ur{فون کال سننے سے پتہ چلا کہ اس کا خاندان کویت میں ہے} & \ur{اس میں میں میں ہم نے ان کی طرح ہیں} & \ur{ہم نے ان کے فون پر سن رہے ہیں.} \\
+5 & As a fellow member of the artist community, I can testify... & \ur{فنکار برادری کے ایک رکن کی حیثیت سے میں پوری ذمہ داری سے...} & \ur{تو ہم نے ان کی طرح کی میں سے اس میں...} & \ur{مَیں اِس بات کی تصدیق کر سکتا ہوں کہ اس مُلک میں کوئی...} \\
+6 & Six gunmen dressed in paramilitary uniforms entered the Army Public School... & \ur{کچھ ہی دیر بعد میرے شوہر نے مجھے ایک ایس ایم ایس کیا...} & \ur{پیکڈزیشنلاڈزیشن میں سے ٹویٹ ہوں.} & \ur{ایس آئی ایس آئی اے میں چھ بندوقیں اسکول میں داخل ہوئیں...} \\
+7 & He created man & \ur{انسان کو پیدا کیا ہے} & \ur{جس نے پیدا کیا} & \ur{اسی نے انسان کو پیدا کیا۔} \\
+8 & paper size & paper size & \texttt{<unk>}\ur{ in.} & \ur{کاغذ کا سائز} \\
+9 & paper size & paper size & \texttt{<unk>}\ur{ in.} & \ur{کاغذ کا سائز} \\
+10 & WHEN THE SKY is split asunder, & \ur{جب آسمان شگافتہ ہوجائے گا} & \ur{یہاں تک رسائی ہے} & \ur{جب آسمان پھٹ جائے گا} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Analysis}
+\textbf{Model Gap \& Contamination:} MarianMT outperforms Model~1 by $+24.06$ BLEU ($26.56$ vs.\ $2.50$). MarianMT is a $6$-layer Transformer trained on millions of OPUS parallel sentences with joint SentencePiece BPE, whereas Model~1 uses a single-layer $128$-d GRU trained on just $50\text{k}$ noisy pairs ($4$ epochs, overfitting after Epoch~2). Because OPUS-100 is sampled from the same OPUS collection used to train \texttt{opus-mt-en-ur}, domain overlap (and likely partial bitext contamination) inflates MarianMT's test advantage.
+
+\textbf{Dominant Errors:} In Table~\ref{tab:c1_examples}, Model~1 errors are dominated by \textbf{repetitive looping} (``\ur{میں میں میں}'', ``\ur{اور رسول کی اور رسول}'') and \textbf{hallucinated stock phrases} (Ex.~10), alongside rare all-caps subword \texttt{<unk>} artifacts in Ex.~1--2. Furthermore, OPUS-100 test references themselves contain noise---misaligned subtitles (Ex.~6) and untranslated English strings (Ex.~8--9 ``paper size'').
+
+\textbf{Length \& Beam Search:} Model~1 performs best on medium $11$--$20$ token sentences ($3.92$ BLEU) and degrades sharply on $21+$ tokens ($1.99$) due to RNN memory bottlenecks, whereas MarianMT stays robust across all lengths ($24.81$--$27.93$). Beam search ($k=4$) consistently helps Model~1 over greedy ($+0.13$ overall BLEU; $+0.66$ on $1$--$5$ and $+0.71$ on $6$--$10$ words) by pruning early local errors.
+
+\section{Conclusion}
+A $6.6\text{M}$-parameter BiGRU with Bahdanau attention trained on $50\text{k}$ cleaned OPUS-100 pairs achieved $2.50$ BLEU ($15.61$ chrF) with beam search, trailing pretrained MarianMT ($26.56$ BLEU). Limited $50\text{k}$ sub-sampled data and recurrent capacity caused early overfitting and repetitive decoding. Next, I would train a Transformer-base model with label smoothing and coverage penalties on the full $431\text{k}$ cleaned corpus.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for generating boilerplate PyTorch/SentencePiece scaffolding, plotting utilities, and formatting the LaTeX report draft. The following parts were generated or substantially assisted by AI: Python cells in \texttt{C1\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_C1\_Report.tex}. I verified this content by executing \texttt{C1\_notebook.ipynb} end-to-end in the Python 3.11 \texttt{ai-lab} environment, inspecting every output table, attention map, and Urdu translation example. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{opus100} B.\ Zhang, P.\ Williams, I.\ Titov, and R.\ Sennrich, ``Improving massively multilingual neural machine translation and zero-shot translation,'' \textit{ACL}, 2020. \url{https://huggingface.co/datasets/Helsinki-NLP/opus-100}
+\bibitem{marian} J.\ Tiedemann and S.\ Thottingal, ``OPUS-MT --- Building open translation services for the World,'' \textit{EAMT}, 2020.
+\end{thebibliography}
+
+\end{document}
