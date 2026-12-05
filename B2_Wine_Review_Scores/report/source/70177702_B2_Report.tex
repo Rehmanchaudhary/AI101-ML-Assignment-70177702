@@ -1,0 +1,146 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=14mm,bottom=15mm,left=13.5mm,right=13.5mm,columnsep=5.5mm]{geometry}
+\usepackage{booktabs,graphicx,amsmath,amssymb,hyperref,titlesec,caption,array}
+\usepackage{microtype}
+\usepackage[T1]{fontenc}
+
+\hypersetup{colorlinks=true,linkcolor=blue,urlcolor=blue,citecolor=blue}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{7pt}{3pt}
+\titlespacing*{\subsection}{0pt}{5pt}{2pt}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3.5pt}
+
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\small\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[3pt]
+{\Large\textbf{Task B2: Predicting Wine Expert Scores from Tasting Notes and Metadata}}\\[4pt]
+{\normalsize Abdul Rehman \quad|\quad Roll No.\ 70177702 \quad|\quad Section A}\\[2pt]
+{\footnotesize Repository: \url{https://github.com/RehmanChaudhary/AI101-ML-Assignment-70177702} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+\end{center}
+\vspace{2pt}\hrule\vspace{6pt}
+}]
+
+\section{Introduction}
+Sommelier review platforms publish numerical wine scores grounded in qualitative tasting prose, bottle price, and provenance metadata. Across $119{,}955$ strictly de-duplicated WineEnthusiast reviews, we trained Mean Baseline, Ridge Regression, SGDRegressor, and LightGBM over $20{,}184$ sparse metadata + TF-IDF features. LightGBM achieved the best test performance (\textbf{RMSE 1.4402}, \textbf{MAE 1.1195}, \textbf{$R^2 = 0.7836$}), cutting mean-baseline error by $53.5\%$ and demonstrating strong synergy between log-price/provenance metadata ($R^2 = 0.6263$) and tasting-note prose ($R^2 = 0.7015$).
+
+\section{Problem Statement}
+Given a wine review $\mathbf{x} = (\mathbf{x}_{\text{meta}}, \mathbf{x}_{\text{desc}})$ combining structured attributes (\texttt{price}, \texttt{country}, \texttt{province}, \texttt{variety}, \texttt{winery}, \texttt{taster\_name}) and the sommelier's tasting description, learn a continuous regressor $f : \mathbf{x} \mapsto \hat{y} \in [80, 100]$ predicting critic \texttt{points}. Primary evaluation uses \textbf{RMSE} (penalising tail outliers) alongside \textbf{MAE} and coefficient of determination \textbf{$R^2$}.
+
+\section{Dataset Used}
+We use the Kaggle Wine Reviews dataset (\texttt{zynicide/wine-reviews}, \texttt{winemag-data-130k-v2.csv}) [1] comprising $129{,}971$ reviews across $13$ columns. Pre-split auditing reveals $9{,}983$ exact row duplicates and $10{,}016$ duplicate tasting descriptions. Removing exact \texttt{description} duplicates before splitting yields $119{,}955$ unique reviews---preventing verbatim text leakage that would otherwise expose $13.91\%$ of test reviews in training. Missingness reaches $6.92\%$ in \texttt{price}, $20.19\%$ in \texttt{taster\_name}, $28.83\%$ in \texttt{designation}, and $61.14\%$ in \texttt{region\_2}.
+
+\section{Dataset Statistics}
+Table~\ref{tab:b2_stats} reports dataset statistics and splits; Figure~\ref{fig:b2_eda} illustrates the score histogram ($80$--$100$, mean $88.44$, SD $3.09$), strong log-price monotonicity ($r = 0.6177$), and review word-length correlation ($r = 0.5218$). Among cleaned reviews, \texttt{price} ranges up to $\$3{,}300.0$ (median $\$25.0$, $6.99\%$ missing); the top producing countries are US ($50{,}448$), France ($20{,}351$), and Italy ($17{,}921$), led by Pinot Noir ($12{,}277$), Chardonnay ($10{,}867$), and Cabernet Sauvignon ($8{,}837$).
+
+\begin{table}[t]
+\centering
+\caption{Dataset statistics for Task B2.}
+\label{tab:b2_stats}
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Reviews (raw $\to$ cleaned) & $129{,}971 \to 119{,}955$ ($10{,}016$ rem.) \\
+Target \texttt{points} & $88.44 \pm 3.09$ (range $80$--$100$) \\
+Non-missing \texttt{price} & med.\ $\$25.0$, max $\$3{,}300$ ($6.99\%$ miss.) \\
+Pearson $r$ ($\log\text{price}, \text{words}$) & $0.6177$ / $0.5218$ \\
+Train / val / test (80/10/10) & $95{,}964$ / $11{,}995$ / $11{,}996$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b2_eda.png}
+\caption{Points distribution (left), points vs.\ log-price trend (middle), and critic word-count relationship (right).}
+\label{fig:b2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+We evaluate a dummy \textbf{Mean Baseline}, \textbf{Ridge Regression} (exact L2 linear benchmark), \textbf{SGDRegressor} (stochastic L2 linear), and \textbf{LightGBM} regressor (\texttt{colsample\_bytree=0.5}, \texttt{subsample=0.8}, \texttt{max\_bin=127}) over a $20{,}184$-column matrix combining $184$ metadata features (\texttt{log\_price}, \texttt{price\_missing}, \texttt{desc\_word\_count}, \texttt{desc\_char\_len}, plus one-hot country/province/variety/winery/taster capped at \texttt{max\_categories=40}) and $20{,}000$ unigram/bigram TF-IDF features (\texttt{min\_df=3}, sublinear TF). All three non-baseline models undergo a three-way ablation: metadata-only ($184$), text-only ($20{,}000$), and combined ($20{,}184$).
+
+\subsection{Data Split Approach}
+After description-level de-duplication ($N=119{,}955$), an $80/10/10$ split (\texttt{SEED=42}) assigns $95{,}964$ reviews to train, $11{,}995$ to validation, and $11{,}996$ to test. Numeric median imputation (including \texttt{log\_price}), scaling, OHE vocabularies, and TF-IDF idf weights are fitted strictly on training reviews; models are selected by validation RMSE and evaluated once on test.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:b2_params} lists search grids, selected settings, and validation RMSE ($N_{\text{val}}=11{,}995$).
+
+\begin{table}[t]
+\centering
+\caption{Validation-tuned hyperparameters and Val RMSE.}
+\label{tab:b2_params}
+\footnotesize
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{@{}l>{\raggedright\arraybackslash}p{2.3cm}>{\raggedright\arraybackslash}p{1.65cm}r@{}}
+\toprule
+\textbf{Model} & \textbf{Search Space} & \textbf{Selected} & \textbf{Val} \\
+\midrule
+Mean Base. & Training mean & Mean & $3.0802$ \\
+Ridge & $\alpha\in\{1, 3, 10, 30\}$ & $\alpha=3.0$ & $1.4394$ \\
+SGDReg. & $\alpha\in\{10^{-5}, 10^{-4}, 10^{-3}\}$ & $\alpha=10^{-5}$ & $1.4729$ \\
+LightGBM & \{(300,.08,31), (500,.05,31), (400,.08,63)\} & $n=400$, $lr=0.08$, $L=63$ & \textbf{1.4162} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:b2_results} summarises full-model and modality-ablation test metrics ($N_{\text{test}}=11{,}996$). Figure~\ref{fig:b2_results} shows predicted-vs.-actual scatter, score-band error profile, and top Ridge tasting-note weights.
+
+\begin{table}[t]
+\centering
+\caption{Test performance ($N_{\text{test}}=11{,}996$) and 3-way ablation.}
+\label{tab:b2_results}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+\textbf{Model} & \textbf{Modality (Cols)} & \textbf{MAE} & \textbf{RMSE} & \textbf{$R^2$} \\
+\midrule
+Mean Baseline & Combined & $2.5378$ & $3.0959$ & $0.0000$ \\
+SGDRegressor & Combined ($20{,}184$) & $1.1766$ & $1.5039$ & $0.7640$ \\
+Ridge Regression & Combined ($20{,}184$) & $1.1516$ & $1.4695$ & $0.7747$ \\
+LightGBM & Combined ($20{,}184$) & \textbf{1.1195} & \textbf{1.4402} & \textbf{0.7836} \\
+\midrule
+Ridge Regression & Metadata ($184$) & $1.5983$ & $2.0182$ & $0.5750$ \\
+SGDRegressor & Metadata ($184$) & $1.6112$ & $2.0412$ & $0.5653$ \\
+LightGBM & Metadata ($184$) & $1.4825$ & $1.8924$ & $0.6263$ \\
+Ridge Regression & Text ($20{,}000$) & $1.3226$ & $1.6820$ & $0.7048$ \\
+SGDRegressor & Text ($20{,}000$) & $1.9859$ & $2.5374$ & $0.3283$ \\
+LightGBM & Text ($20{,}000$) & $1.3238$ & $1.6916$ & $0.7015$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../../figures/b2_results.png}
+\caption{LightGBM test residuals (left) and band-wise MAE illustrating regression-to-the-mean at score extremes (right).}
+\label{fig:b2_results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Price/Metadata vs.\ Tasting Prose:} Across every non-baseline model, tasting prose explains more score variance ($R^2 = 0.7048$ for text-only Ridge) than price and origin ($R^2 = 0.6263$ for LightGBM metadata-only), while SGD collapses on high-dimensional unscaled TF-IDF alone ($R^2 = 0.3283$). Fusing both raises LightGBM to \textbf{0.7836 $R^2$} ($\text{RMSE } 1.4402$), showing non-linear interactions between log-price tiers, critic leniency, and sensory adjectives.
+
+\textbf{Regression-to-the-Mean at Score Extremes:} Band-wise error analysis shows LightGBM excels in the dense midrange \texttt{85--89} ($n=6{,}242$, mean true $87.11$ vs.\ pred $87.38$, MAE $1.014$, RMSE $1.295$) and \texttt{90--94} ($n=4{,}325$, true $91.42$ vs.\ pred $90.75$, MAE $1.155$, RMSE $1.479$). Error rises sharply at both tails---\texttt{80--84} ($n=1{,}193$, true $83.14$ vs.\ pred $84.32$, MAE $1.395$, RMSE $1.771$) and \texttt{95--100} ($n=236$, true $95.66$ vs.\ pred $93.88$, MAE $1.877$, RMSE $2.261$)---exhibiting classic MSE shrinkage toward the $88.44$ global mean when trophy bottles share vocabulary with good $92$-point wines.
+
+\textbf{Lexical Sentiment Alignment:} Ridge coefficients align intuitively with enological critique: praise adjectives \texttt{beautiful} ($+6.153$), \texttt{gorgeous} ($+6.074$), \texttt{superb} ($+5.728$), \texttt{delicious} ($+5.502$), and \texttt{complex} ($+5.491$) strongly elevate scores, whereas defect/imbalance terms \texttt{lacks} ($-5.737$), \texttt{sour} ($-4.569$), \texttt{thin} ($-4.529$), \texttt{odd} ($-4.528$), \texttt{vegetal} ($-4.422$), and \texttt{bitter} ($-4.323$) penalise ratings.
+
+\section{Conclusion}
+On $119{,}955$ de-duplicated WineEnthusiast reviews, LightGBM trained on price/origin metadata plus 20k TF-IDF n-grams achieved \textbf{1.4402 test RMSE} ($R^2 = 0.7836$, MAE $1.1195$), outperforming Ridge ($1.4695$), SGD ($1.5039$), and single-modality ablations. Next, I would add quantile/Huber losses or fine-tuned critic-conditioned Transformers to reduce shrinkage on $95$--$100$ trophy wines.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for generating boilerplate notebook scaffolding, plotting utilities, and formatting the LaTeX report draft. The following parts were generated or substantially assisted by AI: Python cells in \texttt{B2\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_B2\_Report.tex}. I verified this content by executing \texttt{B2\_notebook.ipynb} end-to-end in the Python 3.11 \texttt{ai-lab} environment, inspecting every residual curve, table, and coefficient plot, and checking all metrics against \texttt{scikit-learn} and \texttt{lightgbm} documentation. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{thoutt2017} Z.\ Thoutt, ``Wine Reviews Dataset (\texttt{winemag-data-130k-v2}),'' Kaggle, 2017. \url{https://www.kaggle.com/datasets/zynicide/wine-reviews}
+\bibitem{ke2017} G.\ Ke et al., ``LightGBM: A highly efficient gradient boosting decision tree,'' \emph{NeurIPS}, vol.\ 30, 2017.
+\end{thebibliography}
+\end{document}
