@@ -1,0 +1,141 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[a4paper,top=14mm,bottom=15mm,left=13.5mm,right=13.5mm,columnsep=5.5mm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+\usepackage{titlesec}
+\usepackage{caption}
+\usepackage{array}
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=blue,citecolor=black}
+\captionsetup{font=small,labelfont=bf,skip=3pt}
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.45em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{6pt plus 1pt minus 1pt}{2.5pt plus 1pt}
+\titlespacing*{\subsection}{0pt}{4pt plus 1pt minus 1pt}{2pt plus 1pt}
+\setlength{\tabcolsep}{2.6pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{document}
+\twocolumn[{%
+  \begin{center}
+    {\footnotesize\textsc{The University of Lahore $\bullet$ Department of Intelligent Systems $\bullet$ AI-101 Introduction to Artificial Intelligence}}\\[3pt]
+    {\Large\bfseries Task C2: Abstractive Summarisation of BBC News Articles}\\[4pt]
+    {\small Abdul Rehman \quad|\quad Roll No.\ 70177702 \quad|\quad Section A}\\[2pt]
+    {\footnotesize Repository: \url{https://github.com/RehmanChaudhary/AI101-ML-Assignment-70177702} \quad|\quad Instructor: Dr.\ Muhammad Awais, AI Architect}
+  \end{center}
+  \vspace{-4pt}\hrule\vspace{7pt}
+}]
+
+\section{Introduction}
+Abstractive summarisation must compress a news article into one new sentence, not copy it. On XSum this is deliberately hard: journalist-written summaries rarely reuse article sentences, so an extractive first-sentence baseline is weak. We compare that baseline against a BiGRU encoder--decoder with Bahdanau attention trained from scratch and a fine-tuned t5-small. Fine-tuned t5-small is clearly best (ROUGE-1 $21.93$, ROUGE-2 $4.09$, ROUGE-L $16.54$), but a manual audit of 20 of its summaries found a factual error in 8, so ROUGE alone overstates its reliability.
+
+\section{Problem Statement}
+Given a BBC article $x$, a sequence of words, learn $f:x\mapsto y$, a single-sentence summary $y=(w_1,\dots,w_T)$, $T\le 40$ words. This is supervised sequence-to-sequence learning. Success is measured by ROUGE-1/2/L (F1) against the reference summary on a held-out test set, with average generated length and a hallucination audit as secondary checks. Constraints are extreme compression (mean $18.36\times$), high summary novelty ($83.08\%$ of reference bigrams are novel), and, in this run, CPU-only compute.
+
+\section{Dataset Used}
+We use XSum (Extreme Summarisation) [1], $226{,}711$ BBC articles with one-sentence summaries, from Hugging Face (\texttt{EdinburghNLP/xsum}). Following the assignment, we draw deterministic subsets (SEED $=42$) from the official splits: $20{,}000$ train, $1{,}000$ validation, $1{,}000$ test. Three train articles with an empty document or summary were removed, leaving $19{,}997$ train articles; no other cleaning was applied, and no test article was used for tuning. The notebook loads the dataset with \texttt{datasets} and caches it locally; datasets and checkpoints are excluded from Git by \texttt{.gitignore}.
+
+\section{Dataset Statistics}
+Table~\ref{tab:c2_stats} and Figure~\ref{fig:c2_eda} summarise the sampled data. Articles average $369.98$ words (median $295$, 95th percentile $920$, max $13{,}250$); summaries average $21.10$ words (median $21$, 95th percentile $29$). The long tail is why Model~1 truncates its input and Model~2 truncates its training input (Section~5).
+
+\begin{table}[h!]
+\centering
+\caption{Dataset statistics for Task C2.}
+\label{tab:c2_stats}
+\footnotesize
+\begin{tabular}{@{}lr@{}}
+\toprule
+\textbf{Property} & \textbf{Value} \\
+\midrule
+Official XSum (train / val / test) & 204,045 / 11,332 / 11,334 \\
+Sampled (train / val / test) & 19,997 / 1,000 / 1,000 \\
+Article len (mean / med / p95) & 369.98 / 295 / 920 words \\
+Summary len (mean / med / p95) & 21.10 / 21 / 29 words \\
+Compression (mean / median) & 18.36$\times$ / 14.09$\times$ \\
+Novel bigrams in references & 83.08\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c2_eda.png}
+\caption{Article lengths with the 400-word truncation line (left) and summary lengths with the 40-word cutoff; mean novel bigrams $83.1\%$ (right).}
+\label{fig:c2_eda}
+\end{figure}
+
+\section{Methodology}
+\subsection{Learning Setting}
+\textbf{Lead-1 (baseline):} the first sentence of the article. \textbf{Model~1:} BiGRU encoder--decoder with Bahdanau attention, SentencePiece BPE (10k vocabulary, trained on the training subset only), teacher forcing $0.5$. \textbf{Model~2:} t5-small ($60.5$M parameters), fine-tuned with the prompt ``summarize: '', beam search ($k=4$, \texttt{no\_repeat\_ngram\_size}$=3$).
+
+\subsection{Data Split Approach}
+All vocabularies, tokenisers and weights are fitted on the training split only. Validation ($1{,}000$) controls early stopping for Model~1 and reports validation loss for Model~2; the $1{,}000$ test articles are evaluated once. SEED $=42$ is fixed for NumPy, PyTorch and the XSum shuffle.
+
+\subsection{Parameter Settings}
+Table~\ref{tab:c2_params} lists the settings. \textbf{CPU adaptation (disclosed):} this run used a CPU-only VM (4 vCPU, $\sim$6 GB RAM, no GPU; PyTorch 2.15.0+cpu, transformers 5.26.0). Benchmarks on this VM showed one BiGRU batch (128 docs, 400 tokens) taking $\sim$34 s and one t5-small step (batch 8, 256 tokens) $\sim$17 s, so the full specification would take over 10 hours. The evaluation protocol is unchanged; only training was reduced: Model~1 on the first 4,000 train articles with source truncated to 256 tokens (was 400) for up to 3 epochs (was 5); Model~2 on the first 1,000 train articles for 1 epoch (was 2), batch 16, training input 128 tokens (was 256). Test generation still uses 256 tokens. Two full notebook runs were also killed by VM restarts, so the work was run in checkpointed stages with the same cell code and the outputs assembled into the notebook; this is documented in the notebook.
+
+\begin{table}[h!]
+\centering
+\caption{Hyperparameter settings.}
+\label{tab:c2_params}
+\scriptsize
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Model} & \textbf{Key settings} & \textbf{Chosen} \\
+\midrule
+Lead-1 & --- & first sentence \\
+M1 BiGRU & emb / hidden & 96 / 128 \\
+ & vocab / src / tgt & 10k BPE / 256 / 40 \\
+ & optimiser, lr & AdamW, $2.5{\times}10^{-3}$ \\
+ & batch, epochs & 128, 3 (early stop, pat. 2) \\
+M2 t5-small & lr, warmup & $3{\times}10^{-4}$, 100 steps \\
+ & batch, epochs & 16, 1 \\
+ & decoding & beam $k{=}4$, max 45 tok. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Results and Analysis}
+\subsection{Results}
+Table~\ref{tab:c2_results} and Figure~\ref{fig:c2_results} compare the three systems on the same 1,000 test articles. Model~2 wins on every ROUGE metric; Model~1 is below Lead-1 on all three ROUGE metrics, and its summaries are much longer (25.55 words) because of repetition (Section~6.2).
+
+\begin{table}[h!]
+\centering
+\caption{Test-set ROUGE (F1, \%) and mean length ($N=1{,}000$).}
+\label{tab:c2_results}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{R-1} & \textbf{R-2} & \textbf{R-L} & \textbf{Len} \\
+\midrule
+Lead-1 & 16.19 & 1.59 & 11.95 & 20.07 \\
+M1 BiGRU & 11.09 & 0.90 & 9.45 & 25.55 \\
+M2 t5-small & \textbf{21.93} & \textbf{4.09} & \textbf{16.54} & 17.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h!]
+\centering
+\includegraphics[width=\linewidth]{../../figures/c2_results.png}
+\caption{Training/validation loss curves (left) and test ROUGE comparison (right). M1: train 7.56 $\to$ 6.76, val 7.18 $\to$ 7.14. M2 (1 epoch): train 3.69, val 3.04.}
+\label{fig:c2_results}
+\end{figure}
+
+\subsection{Analysis}
+\textbf{Why Lead-1 is poor on XSum:} with $83.08\%$ novel bigrams, the reference rarely copies the opening sentence, so copying it scores only ROUGE-1 $16.19$ and ROUGE-2 $1.59$; on extractive corpora such as CNN/DailyMail the same baseline is far stronger. \textbf{Model~1 fails qualitatively:} after 3 epochs on 4,000 articles it collapses to generic, repeated phrases, e.g.\ ``A man has been has been a a a a \dots'' and ``A's of the to the to the \dots'' Its ROUGE-1 ($11.09$) is inflated by stopwords; ROUGE-2 ($0.90$) exposes the repetition. Truncating to 256 tokens also costs late-article facts, and greedy decoding has no repetition penalty. \textbf{Model~2:} one epoch on 1,000 articles already lifts ROUGE-1 by $+5.74$ over Lead-1. Its summaries are fluent and mostly extractive in style, e.g.\ correctly reporting 1,400 tickets sold out at Bramall Hall, but it still invents or conflates facts. \textbf{Hallucination audit:} reading the first 20 Model~2 summaries against their full articles, 8 of 20 contain a fact not in the article: a boy ``dragged underwater by a sandcastle'' (the alligator did it); beef and chicken ``into the United States'' (chicken was for China); Allsop ``on loan at Blackpool'' (his loans were at Coventry/Wycombe); Scotland facing Slovenia ``in a friendly'' (it was a qualifier); ``captain'' for a player who was only a cap; and a loan ``at Norwich'' that was at Bournemouth. A purely numeric check finds 0 of 20 with a novel number, so numbers alone miss these errors. \textbf{Limitations:} the reduced training sets (4,000 and 1,000 articles) and 1 epoch for Model~2 almost certainly understate what both models would do on the full 20,000-article, 2-epoch specification, especially Model~1; ROUGE rewards stopword overlap and does not penalise hallucination.
+
+\section{Conclusion}
+Fine-tuned t5-small (ROUGE-1 $21.93$) clearly beats Lead-1 ($16.19$) and a small BiGRU ($11.09$) on XSum, but even the best model hallucinates in 8 of 20 audited summaries. Next, I would fine-tune on the full 20,000 articles for 2--3 epochs on a GPU, add a repetition penalty and factual-consistency checking, and evaluate with BERTScore as well as ROUGE.
+
+\section*{AI Use Disclosure}
+I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for the original C2 notebook scaffolding and Muse (Meta) to finish Task C2 after a server restart interrupted the first t5-small run, including debugging the CPU/Hugging Face offline load, the staged execution, and drafting this report. The following parts were generated or substantially assisted by AI: Python cells in \texttt{C2\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_C2\_Report.tex}. I verified this content by executing the notebook code in checkpointed stages on a CPU-only VM, inspecting every ROUGE score, loss value, example summary and hallucination-audit entry against the executed outputs, and checking the dataset splits and leakage boundaries. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+
+\begin{thebibliography}{9}
+\bibitem{xsum} S.\ Narayan, S.\ B.\ Cohen, and M.\ Lapata, ``Don't give me the details, just the summary! Topic-aware convolutional neural networks for extreme summarization,'' \textit{EMNLP}, 2018. \url{https://huggingface.co/datasets/EdinburghNLP/xsum}
+\bibitem{t5} C.\ Raffel \textit{et al.}, ``Exploring the limits of transfer learning with a unified text-to-text transformer,'' \textit{JMLR}, vol.\ 21, pp.\ 1--67, 2020.
+\bibitem{bahdanau} D.\ Bahdanau, K.\ Cho, and Y.\ Bengio, ``Neural machine translation by jointly learning to align and translate,'' \textit{ICLR}, 2015.
+\bibitem{rouge} C.-Y.\ Lin, ``ROUGE: A package for automatic evaluation of summaries,'' \textit{Text Summarization Branches Out}, 2004.
+\end{thebibliography}
+
+\end{document}
