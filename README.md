@@ -30,7 +30,7 @@
 | **B2** | Bonus | [Wine Review Scores](B2_Wine_Review_Scores/) *(Mixed)* | [`B2_notebook.ipynb`](B2_Wine_Review_Scores/B2_notebook.ipynb) | [`70177702_B2_Report.pdf`](B2_Wine_Review_Scores/report/70177702_B2_Report.pdf) | [`.tex`](B2_Wine_Review_Scores/report/source/70177702_B2_Report.tex) | [`data/README.md`](B2_Wine_Review_Scores/data/README.md) | **Done** | LightGBM (de-duplicated `N=119,955`): **RMSE = 1.4402**, **MAE = 1.1195**, **$R^2 = 0.7836$** |
 | **B3** | Bonus | [Clothing Review Ratings](B3_Clothing_Review_Ratings/) *(Mixed)* | [`B3_notebook.ipynb`](B3_Clothing_Review_Ratings/B3_notebook.ipynb) | [`70177702_B3_Report.pdf`](B3_Clothing_Review_Ratings/report/70177702_B3_Report.pdf) | [`.tex`](B3_Clothing_Review_Ratings/report/source/70177702_B3_Report.tex) | [`data/README.md`](B3_Clothing_Review_Ratings/data/README.md) | **Done** | Class-balanced LogReg: **Macro-F1 = 0.4925** (MAE 0.4377 stars); 3-class tier framing: **Acc 81.93%** (Macro-F1 0.6444) |
 | **C1** | Bonus | [English→Urdu NMT](C1_English_Urdu_Translation/) *(Seq2Seq)* | [`C1_notebook.ipynb`](C1_English_Urdu_Translation/C1_notebook.ipynb) | [`70177702_C1_Report.pdf`](C1_English_Urdu_Translation/report/70177702_C1_Report.pdf) | [`.tex`](C1_English_Urdu_Translation/report/source/70177702_C1_Report.tex) | [`data/README.md`](C1_English_Urdu_Translation/data/README.md) | **Done** | BiGRU+Bahdanau (Beam `k=4`): **2.50 sacreBLEU** (`15.61` chrF); Pretrained MarianMT: **26.56 sacreBLEU** (`43.94` chrF) |
-| **C2** | Bonus | [BBC News Summarisation](C2_News_Summarisation/) *(Seq2Seq)* | [`C2_notebook.ipynb`](C2_News_Summarisation/C2_notebook.ipynb) | *Pending* | *Pending* | [`data/README.md`](C2_News_Summarisation/data/README.md) | **In Progress** | EDA figure generated (`figures/c2_eda.png`); notebook ready — see Handoff Checklist below |
+| **C2** | Bonus | [BBC News Summarisation](C2_News_Summarisation/) *(Seq2Seq)* | [`C2_notebook.ipynb`](C2_News_Summarisation/C2_notebook.ipynb) | [`70177702_C2_Report.pdf`](C2_News_Summarisation/report/70177702_C2_Report.pdf) | [`.tex`](C2_News_Summarisation/report/source/70177702_C2_Report.tex) | [`data/README.md`](C2_News_Summarisation/data/README.md) | **Done** | Fine-tuned t5-small (Beam `k=4`): **ROUGE-1 = 21.93**, **ROUGE-2 = 4.09**, **ROUGE-L = 16.54** (Lead-1: 16.19 / 1.59 / 11.95; BiGRU: 11.09 / 0.90 / 9.45) |
 | **C3** | **Graded (Pool C)** | [Image Captioning](C3_Image_Captioning/) *(Image→Text)* | [`C3_notebook.ipynb`](C3_Image_Captioning/C3_notebook.ipynb) | [`70177702_C3_Report.pdf`](C3_Image_Captioning/report/70177702_C3_Report.pdf) | [`.tex`](C3_Image_Captioning/report/source/70177702_C3_Report.tex) | [`data/README.md`](C3_Image_Captioning/data/README.md) | **Done** | Frozen ResNet-50 Merge LSTM (Beam `k=3`): **BLEU-4 = 20.93**, **BLEU-1 = 60.44** |
 
 ---
@@ -54,24 +54,6 @@ All completed notebooks (`A1`–`A3`, `B1`–`B3`, `C1`, `C3`) were executed end
 
 ---
 
-## Remaining Work (Handoff Checklist for Continuation)
+## Status
 
-Tasks `A1`, `A2`, `A3`, `B1`, `B2`, `B3`, `C1`, and `C3` are **100% complete** (executed notebooks with saved outputs, visual figures, IEEE 2-page double-column `.tex` + `.pdf` reports, `>= 6` commits per task). Only **Task C2** and final submission housekeeping remain:
-
-1. **Execute `C2_News_Summarisation/C2_notebook.ipynb` end-to-end:**
-   - Recommended: Run on a T4 GPU (Google Colab / Kaggle Notebook, ~5–10 minutes) or locally with `--ExecutePreprocessor.timeout=-1`:
-     ```bash
-     jupyter nbconvert --to notebook --execute --inplace C2_News_Summarisation/C2_notebook.ipynb
-     ```
-   - Confirm outputs are saved inside `C2_notebook.ipynb`, `C2_News_Summarisation/figures/c2_results.png` is generated, and inspect the 20 printed Model 2 summaries (`data/c2_20_hallucination_audit.csv`) for factual hallucinations against source articles.
-2. **Write & compile Task C2 Report (`70177702_C2_Report.pdf`):**
-   - Draft `C2_News_Summarisation/report/source/70177702_C2_Report.tex` matching the IEEE 2-column A4 template used in `A1`–`C3` (at most **2 content pages**; only *AI Use Disclosure* and *References* may spill onto page 3; every number verified verbatim against `C2_notebook.ipynb` outputs).
-   - Compile to `C2_News_Summarisation/report/70177702_C2_Report.pdf`.
-3. **Update `README.md`, Commit `C2` Deliverables, Tag & Submit:**
-   - Update the `C2` row in `README.md` with final ROUGE-1/2/L scores and links, and commit `figures/c2_results.png`, executed `C2_notebook.ipynb`, `.tex`, `.pdf`, and `README.md` (bringing `C2` to >= 5 meaningful commits).
-   - Tag the final submission:
-     ```bash
-     git tag -a submission -m "Final submission - AI101 ML Assignment"
-     git push origin main submission
-     ```
-   - Switch GitHub repository visibility from **Private** to **Public** right before submission, verify in an incognito window, and share the link with the Class Representative (CR).
+All nine tasks (`A1`–`A3`, `B1`–`B3`, `C1`–`C3`) are now **complete** (executed notebooks with saved outputs, visual figures, IEEE 2-page double-column `.tex` + `.pdf` reports). Task C2 was finished by Muse on a CPU-only VM with a documented reduced training run (see the C2 notebook CPU Adaptation note and report Limitations): fine-tuned t5-small reached ROUGE-1 **21.93**, ROUGE-2 **4.09**, ROUGE-L **16.54** on the 1,000-article test set. The repository is Public.
