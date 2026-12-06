@@ -15,7 +15,7 @@
 ## Graded vs. Bonus Task Selection (Section 11)
 
 - **Three Designated Graded Tasks (1 per Pool — 30 Marks):** `A2`, `B1`, `C3`
-- **Six Bonus Tasks (All 9 Attempted — +5 Bonus Marks):** `A1`, `A3`, `B2`, `B3`, `C1`, `C2` *(see `C2` handoff status below)*
+- **Six Bonus Tasks (All 9 Attempted — +5 Bonus Marks):** `A1`, `A3`, `B2`, `B3`, `C1`, `C2`
 
 ---
 
@@ -37,7 +37,9 @@
 
 ## Reproducibility & Environment Setup
 
-All completed notebooks (`A1`–`A3`, `B1`–`B3`, `C1`, `C3`) were executed end-to-end top-to-bottom in Python `3.11.17` (`ai-lab` Conda environment) with `SEED = 42` and all cell outputs saved. Raw datasets and checkpoints (> 50 MB) are excluded via [`.gitignore`](.gitignore).
+All nine notebooks (`A1`–`A3`, `B1`–`B3`, `C1`–`C3`) were executed end-to-end top-to-bottom with `SEED = 42` and all cell outputs saved. Task `C2` was executed in staged runs on a CPU-only VM (see the C2 notebook CPU Adaptation note and report Limitations). Raw datasets and checkpoints (> 50 MB) are excluded via [`.gitignore`](.gitignore).
+
+**Environment:** Python `3.11.17` (`ai-lab` Conda environment) for `A1`–`A3`, `B1`–`B3`, `C1` and `C3`; CPU-only VM for `C2`. `SEED = 42` throughout.
 
 1. **Create and activate the environment:**
    ```bash
