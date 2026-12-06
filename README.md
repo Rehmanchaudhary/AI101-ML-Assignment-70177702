@@ -1,5 +1,7 @@
 # AI-101 Machine Learning Assignment — Three Data Modalities
 
+**Live site:** https://ai101-ml-assignment-70177702-rehmanchaudhary.vercel.app/
+
 | Field | Details |
 | :--- | :--- |
 | **Student Name** | Abdul Rehman |
