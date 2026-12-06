@@ -29,7 +29,7 @@
 }]
 
 \section{Introduction}
-Early differentiation between malignant and benign breast masses from fine-needle aspirate (FNA) digitised cytology reduces invasive surgical biopsies while preventing missed cancers. We trained and tuned four supervised classifiers---Logistic Regression, RBF-kernel SVM, Random Forest, and an MLP---on the Breast Cancer Wisconsin (Diagnostic) dataset using strict leak-free preprocessing pipelines and a decision-threshold calibration study. Tuned RBF-SVM and Random Forest both achieved a test malignant F1 of $0.9630$ ($1.0000$ precision, $0.9286$ recall), and lowering the RBF-SVM threshold from $0.50$ to $0.420$ increased malignant recall to $0.9524$ at a cost of $2.44$ percentage points in precision.
+Early differentiation between malignant and benign breast masses from fine-needle aspirate (FNA) digitised cytology reduces invasive surgical biopsies while preventing missed cancers. We trained and tuned four supervised classifiers---Logistic Regression, RBF-kernel SVM, Random Forest, and an MLP---on the Breast Cancer Wisconsin (Diagnostic) dataset using strict leak-free preprocessing pipelines and a decision-threshold calibration study. A tuned, class-weighted Logistic Regression is best on the test set, with malignant F1 $0.9880$ ($1.0000$ precision, $0.9762$ recall, ROC-AUC $0.9977$); a re-tuned SVM on a 20-feature reduced set scores $0.9756$. The test set holds only $42$ malignant cases, so these F1 gaps are 1--2 samples and the top models are essentially tied in cross-validation (CV F1 $\approx 0.965$--$0.967$).
 
 \section{Problem Statement}
 Given a 30-dimensional real-valued morphological vector $\mathbf{x} \in \mathbb{R}^{30}$ extracted from an FNA cell-nucleus image, learn a binary classifier $f : \mathbf{x} \mapsto y \in \{0, 1\}$, where $y=1$ denotes \textit{malignant} (positive) and $y=0$ denotes \textit{benign}. Because missing a malignancy (false negative) carries far higher clinical risk than a false alarm, success is measured primarily by malignant Recall, malignant F1, and ROC-AUC under class imbalance ($37.3\%$ malignant) and strong feature collinearity.
@@ -85,8 +85,9 @@ Table~\ref{tab:a1_params} lists the hyperparameter search grids, selected values
 \toprule
 \textbf{Model} & \textbf{Search Space} & \textbf{Selected} & \textbf{CV F1} \\
 \midrule
-LogReg & $C{\in}\{0.01,0.1,1,10,100\}$ & $C{=}1.0$, L2 & $0.9640{\pm}0.021$ \\
+LogReg & $C$: 0.01, 0.1, 0.5, 1, 5, 10, 100; $w$: None, bal. & $C{=}0.1$, bal., L2 & $0.9671{\pm}0.011$ \\
 SVM (RBF) & $C{\in}\{0.1,1,10,50\}$, $\gamma{\in}\{\text{scale},0.01,0.001\}$ & $C{=}10$, $\gamma{=}\text{scale}$ & $0.9674{\pm}0.011$ \\
+SVM (RBF, red.) & $C$: 0.1, 0.5, 1, 5, 10, 20, 50; $\gamma$: scale, 0.005, 0.01, 0.02, 0.03 & $C{=}10$, $\gamma{=}0.01$ & $0.9672{\pm}0.007$ \\
 Random Forest & $n{\in}\{100,200,300\}$, $d{\in}\{\text{None},5,10\}$, leaf${\in}\{1,2,4\}$ & $n{=}100$, $d{=}5$, leaf${=}1$ & $0.9553{\pm}0.028$ \\
 MLP & layers${\in}\{(64,),(64,32),$ $(128,64)\}$, $\alpha{\in}\{10^{-4},10^{-3},10^{-2}\}$ & $(128,64)$, $\alpha{=}10^{-4}$ & $0.8951{\pm}0.031$ \\
 \bottomrule
@@ -95,7 +96,7 @@ MLP & layers${\in}\{(64,),(64,32),$ $(128,64)\}$, $\alpha{\in}\{10^{-4},10^{-3},
 
 \section{Results and Analysis}
 \subsection{Results}
-Table~\ref{tab:a1_results} reports test-set performance across all four models alongside 5-fold CV ROC-AUC. Figure~\ref{fig:a1_results} displays the test ROC curves and the confusion matrix for the winning SVM (RBF) model.
+Table~\ref{tab:a1_results} reports test-set performance across all four models, plus the re-tuned SVM on the 20-feature reduced set, alongside 5-fold CV ROC-AUC. Figure~\ref{fig:a1_results} displays the test ROC curves and the confusion matrix for the winning Logistic Regression model.
 
 \begin{table}[h!]
 \centering
@@ -106,10 +107,11 @@ Table~\ref{tab:a1_results} reports test-set performance across all four models a
 \toprule
 \textbf{Model} & \textbf{Acc} & \textbf{Prec} & \textbf{Rec} & \textbf{F1} & \textbf{AUC} \\
 \midrule
-SVM (RBF) & \textbf{0.9737} & \textbf{1.0000} & 0.9286 & \textbf{0.9630} & 0.9927 \\
-Random Forest & \textbf{0.9737} & \textbf{1.0000} & 0.9286 & \textbf{0.9630} & 0.9950 \\
-MLP Classifier & 0.9649 & 0.9524 & \textbf{0.9524} & 0.9524 & 0.9894 \\
-LogReg (Baseline) & 0.9649 & 0.9750 & 0.9286 & 0.9512 & \textbf{0.9960} \\
+LogReg ($C{=}0.1$, bal.) & \textbf{0.9912} & \textbf{1.0000} & \textbf{0.9762} & \textbf{0.9880} & \textbf{0.9977} \\
+SVM (RBF, red., re-tuned) & 0.9825 & \textbf{1.0000} & 0.9524 & 0.9756 & 0.9950 \\
+SVM (RBF) & 0.9737 & \textbf{1.0000} & 0.9286 & 0.9630 & 0.9927 \\
+Random Forest & 0.9737 & \textbf{1.0000} & 0.9286 & 0.9630 & 0.9950 \\
+MLP Classifier & 0.9649 & 0.9524 & 0.9524 & 0.9524 & 0.9894 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -117,22 +119,22 @@ LogReg (Baseline) & 0.9649 & 0.9750 & 0.9286 & 0.9512 & \textbf{0.9960} \\
 \begin{figure}[h!]
 \centering
 \includegraphics[width=\linewidth]{../../figures/a1_results.png}
-\caption{Test-set ROC curves across all models (left) and confusion matrix for SVM (RBF) at default threshold $0.50$ (right).}
+\caption{Test-set ROC curves across all models (left) and confusion matrix for Logistic Regression at default threshold $0.50$ (right).}
 \label{fig:a1_results}
 \end{figure}
 
 \subsection{Analysis}
-\textbf{Best Model \& Why Accuracy Misleads:} \textbf{SVM (RBF)} is selected as best overall, achieving the highest CV F1 ($0.9674 \pm 0.0114$, vs.\ LogReg $0.9640$ and RF $0.9553$) and tying Random Forest on test F1 ($0.9630$, $0$ false positives, $3$ false negatives). Accuracy alone is misleading here because benign cases make up $62.7\%$ of the cohort: a trivial all-benign model scores $62.7\%$ accuracy with $0.00$ malignant recall, and accuracy weights a benign false positive identically to a potentially fatal missed malignancy.
+\textbf{Best Model \& Why Accuracy Misleads:} \textbf{Logistic Regression} ($C{=}0.1$, class-weighted) is best on the test set, with F1 $0.9880$, $0$ false positives and only $1$ false negative ($41/42$ malignant found), and the highest ROC-AUC ($0.9977$). \textbf{Caveat:} the test set holds only $42$ malignant cases, so the F1 steps $0.9630 \to 0.9756 \to 0.9880$ are just TP $39 \to 40 \to 41$; in cross-validation the top models are essentially tied (LogReg CV F1 $0.9671$, SVM $0.9674$, re-tuned reduced SVM $0.9672$; repeated-CV means $0.9647$ vs.\ $0.9628$). The test ranking is real for this fixed split, not a proven generalisation gap. Accuracy alone is misleading here because benign cases make up $62.7\%$ of the cohort: a trivial all-benign model scores $62.7\%$ accuracy with $0.00$ malignant recall, and accuracy weights a benign false positive identically to a potentially fatal missed malignancy.
 
-\textbf{Threshold Study:} Lowering the decision threshold shifts predictions toward the positive class, reducing false negatives (missed cancers) at the expense of more false positives (follow-up biopsies). For SVM (RBF) at default $t=0.50$, test Recall is $0.9286$ and Precision is $1.0000$ ($\text{FN}=3, \text{FP}=0$). Lowering $t$ to $0.420$ achieves Recall $=0.9524$ ($\ge 0.95$, $\text{FN}=2$) while Precision drops by $2.44$ percentage points to $0.9756$ ($\text{FP}=1$). Selecting $t$ solely from 5-fold OOF Platt probabilities yielded $t=0.685$ (OOF Recall $\ge 0.95$), which kept test Recall at $0.9286$, highlighting calibration variance on small folds ($N=455$).
+\textbf{Threshold Study:} At the default $t=0.50$ the winning LogReg already meets the $\ge 0.95$ screening recall target (Recall $0.9762$, Precision $1.0000$, $\text{FN}=1$, $\text{FP}=0$), so no threshold lowering is needed. The threshold chosen solely from 5-fold out-of-fold probabilities (highest $t$ with OOF Recall $\ge 0.95$, $t=0.520$) gives test Recall $0.9524$ ($\text{FN}=2$, $\text{FP}=0$), showing calibration variance on small folds ($N=455$); no test-derived threshold is used as a headline result.
 
-\textbf{Feature Importance \& Collinearity Ablation:} In Logistic Regression, the largest $|w|$ belong to \textit{worst texture} ($1.434$), \textit{radius error} ($1.233$), \textit{worst symmetry} ($1.061$), and \textit{mean concave points} ($0.953$). Random Forest Gini importance concentrates on size and boundary irregularity: \textit{worst area} ($0.153$), \textit{worst concave points} ($0.135$), and \textit{worst radius} ($0.100$). Dropping $10$ redundant training features with $|r|>0.90$ (leaving $20$ features) improved SVM (RBF) to F1 $=0.9639$ (Recall $=0.9524$) and LogReg to F1 $=0.9630$, whereas Random Forest dropped to $0.9136$ and MLP to $0.8684$ because trees and shallow MLPs exploit redundant surrogate features. Main limitations are the modest sample size ($N=569$) and single-cohort origin.
+\textbf{Feature Importance \& Collinearity Ablation:} In the tuned Logistic Regression, the largest $|w|$ belong to \textit{worst texture} ($0.628$), \textit{worst radius} ($0.507$), and \textit{radius error} ($0.480$). Random Forest Gini importance concentrates on size and boundary irregularity: \textit{worst area} ($0.153$), \textit{worst concave points} ($0.135$), and \textit{worst radius} ($0.100$). Dropping $10$ redundant training features with $|r|>0.90$ (leaving $20$ features) and re-tuning the SVM lifts it to F1 $=0.9756$ (Recall $=0.9524$; without re-tuning it is $0.9639$), and the reduced LogReg also reaches $0.9756$, whereas Random Forest dropped to $0.9136$ and MLP to $0.8684$ because trees and shallow MLPs exploit redundant surrogate features. Main limitations are the modest sample size ($N=569$) and single-cohort origin.
 
 \section{Conclusion}
-Regularised SVM (RBF) and Random Forest reliably separate malignant from benign FNA nuclei ($\text{F1}=0.9630$, $\text{AUC}\ge 0.9927$), and lowering the RBF-SVM threshold to $0.420$ meets the $\ge 0.95$ screening recall target for just $2.44\%$ precision loss. Small-sample MLP tuning overfitted relative to kernel/linear baselines without feature pruning. Next, I would evaluate nested cross-validation with isotonic probability calibration on a larger multi-centre mammography/cytology cohort.
+A tuned, class-weighted Logistic Regression reliably separates malignant from benign FNA nuclei ($\text{F1}=0.9880$, $\text{AUC}=0.9977$, $0$ false positives at the default threshold), meeting the $\ge 0.95$ screening recall target without any threshold change; the re-tuned reduced-feature SVM is a close second ($\text{F1}=0.9756$). The 1--2-sample margin on a $42$-case malignant test set should not be overstated. Small-sample MLP tuning overfitted relative to kernel/linear baselines without feature pruning. Next, I would evaluate nested cross-validation with isotonic probability calibration on a larger multi-centre mammography/cytology cohort.
 
 \section*{AI Use Disclosure}
-I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for generating boilerplate notebook scaffolding, plotting utilities, and formatting the LaTeX report draft. The following parts were generated or substantially assisted by AI: Python cells in \texttt{A1\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_A1\_Report.tex}. I verified this content by executing \texttt{A1\_notebook.ipynb} end-to-end in the Python 3.11 \texttt{ai-lab} environment, inspecting every output table and figure, and verifying all metrics against \texttt{scikit-learn} documentation. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
+I used Antigravity AI coding assistant (Gemini 4 Hydrogen) for generating boilerplate notebook scaffolding, plotting utilities, and formatting the LaTeX report draft. In December 2026, Muse (Meta) widened the Logistic Regression grid (class weighting) and re-tuned the reduced-feature SVM, and updated this report to the new numbers. The following parts were generated or substantially assisted by AI: Python cells in \texttt{A1\_notebook.ipynb} and LaTeX drafting of \texttt{70177702\_A1\_Report.tex}. I verified this content by executing \texttt{A1\_notebook.ipynb} end-to-end in the Python 3.11 \texttt{ai-lab} environment, inspecting every output table and figure, and verifying all metrics against \texttt{scikit-learn} documentation. All experiments, results and analysis in this report were produced and checked by me, and I take full responsibility for this work.
 
 \begin{thebibliography}{9}
 \bibitem{dataset} W.\ N.\ Street, W.\ H.\ Wolberg, and O.\ L.\ Mangasarian, ``Nuclear feature extraction for breast tumor diagnosis,'' \textit{IS\&T/SPIE Int.\ Symp.\ Electronic Imaging}, 1993. \url{https://archive.ics.uci.edu/dataset/17}
